@@ -956,6 +956,21 @@ flowchart LR
 | Grid Peralatan | React + CSS | Grid kartu peralatan dengan foto dan toggle |
 | Progress Bar | React + CSS | Bar progress untuk nutrisi dan budget |
 
+### 7.4 Identitas Visual & Desain Logo Aplikasi (Opsi 1 Terpilih)
+
+Aplikasi MealPlanner secara resmi menggunakan desain **Opsi 1: Flat Minimalist Bowl & Leaf** dengan karakter sederhana, bersih, dan profesional:
+
+| Elemen Logo | Filosofi & Makna Desain |
+|-------------|-------------------------|
+| **Flat Minimal Bowl (Mangkuk Saji Flat)** | Siluet mangkuk saji hijau daun (`#16a34a`) yang melambangkan kehangatan hidangan keluarga dan keteraturan rencana makan. |
+| **Fresh Leaf Rising (Tunas Daun Segar)** | Sepasang tunas daun hijau cerah (`#22c55e` & `#4ade80`) yang melambangkan bahan pangan segar, gaya hidup sehat, dan standar AKG gizi seimbang. |
+| **Clean Logotype (MealPlanner)** | Tipografi modern geometric sans-serif dengan kontras tinggi (`Meal` putih dan `Planner` hijau daun) yang ramah dan mudah dibaca. |
+| **Dark Forest Squircle Badge** | Wadah bentuk squircle hijau hutan gelap (`#0d2818`) yang kokoh dan memberikan kontras tajam di berbagai resolusi layar. |
+
+- **Logo Utama Terpasang:** [logo_opsi1_horizontal.png](./screenshots/logo_opsi1_horizontal.png) *(Full Horizontal)* & [logo_opsi1_icon.png](./screenshots/logo_opsi1_icon.png) *(Square Icon)*
+- **Lembar Perbandingan Opsi:** [pilihan_logo_simpel.png](./screenshots/pilihan_logo_simpel.png)
+- **Berkas Vektor Aktif:** `frontend/public/logo.svg`, `frontend/public/logo-horizontal.svg`, dan `frontend/public/favicon.svg`
+
 ---
 
 ## 8. Kendala Desain

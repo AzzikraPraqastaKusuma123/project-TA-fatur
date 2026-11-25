@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 90" width="100%" height="100%" fill="none">
+  <!-- Opsi 1 Icon Mark -->
+  <g transform="translate(10, 8)">
+    <rect width="74" height="74" rx="18" fill="#0d2818"/>
+    <rect x="1" y="1" width="72" height="72" rx="17" stroke="#22c55e" stroke-opacity="0.2" stroke-width="1.5"/>
+    <path d="M 16 38 C 16 53, 26 61, 37 61 C 48 61, 58 53, 58 38 Z" fill="#16a34a"/>
+    <rect x="13" y="35" width="48" height="4.5" rx="2.25" fill="#16a34a"/>
+    <path d="M 37 35 C 37 20, 49 13, 49 13 C 49 13, 53 26, 43 35 Z" fill="#22c55e"/>
+    <path d="M 37 35 C 37 25, 28 20, 28 20 C 28 20, 27 29, 34 35 Z" fill="#4ade80"/>
+  </g>
+  <!-- Clean Logotype -->
+  <text x="104" y="55" font-family="'Plus Jakarta Sans', -apple-system, sans-serif" font-size="38" font-weight="800" letter-spacing="-1">
+    <tspan fill="#f8fafc">Meal</tspan><tspan fill="#22c55e">Planner</tspan>
+  </text>
+  <circle cx="330" cy="50" r="4.5" fill="#22c55e"/>
+</svg>

@@ -1,27 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="favBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#142c17"/>
-      <stop offset="100%" stop-color="#2d5e34"/>
-    </linearGradient>
-    <linearGradient id="favLeaf" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0%" stop-color="#2d6a4f"/>
-      <stop offset="100%" stop-color="#74c69d"/>
-    </linearGradient>
-  </defs>
-  <!-- Squircle Base -->
-  <rect x="2" y="2" width="60" height="60" rx="15" ry="15" fill="url(#favBg)"/>
-  <rect x="3" y="3" width="58" height="58" rx="14" ry="14" stroke="#ffffff" stroke-width="1" stroke-opacity="0.2" fill="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <!-- Minimalist Clean Dark Forest Squircle Base -->
+  <rect width="64" height="64" rx="16" fill="#0d2818"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" stroke="#22c55e" stroke-opacity="0.25" stroke-width="1"/>
 
-  <!-- Bowl Shape -->
-  <path d="M 18 36 C 18 45, 25 48, 32 48 C 39 48, 46 45, 46 36 Z" fill="#ffffff"/>
-  <ellipse cx="32" cy="36" rx="14" ry="3" fill="#e2eee4"/>
-
-  <!-- Sprout Leaf -->
-  <path d="M 32 35 C 30 26, 26 21, 31 16 C 36 17, 37 25, 32 35 Z" fill="url(#favLeaf)"/>
-  <path d="M 32 34 C 34 30, 40 29, 41 23 C 36 23, 33 28, 32 34 Z" fill="#95d5b2"/>
-
-  <!-- Vitality Dot -->
-  <circle cx="45" cy="45" r="5.5" fill="#f77f00"/>
-  <circle cx="45" cy="45" r="2" fill="#ffffff"/>
+  <!-- Flat Minimalist Bowl (Opsi 1) -->
+  <path d="M 14 34 C 14 47, 23 53, 32 53 C 41 53, 50 47, 50 34 Z" fill="#16a34a"/>
+  <!-- Bowl Rim -->
+  <rect x="11" y="31" width="42" height="4" rx="2" fill="#16a34a"/>
+  
+  <!-- Fresh Leaf Rising (Opsi 1) -->
+  <path d="M 32 31 C 32 18, 42 11, 42 11 C 42 11, 46 23, 37 31 Z" fill="#22c55e"/>
+  <!-- Secondary Leaf Accent -->
+  <path d="M 32 31 C 32 22, 24 18, 24 18 C 24 18, 23 26, 29 31 Z" fill="#4ade80"/>
 </svg>
