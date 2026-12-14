@@ -1,9 +1,37 @@
 const db = require('../database/connection');
 
+/**
+ * ============================================================================
+ * [METODE] PERHITUNGAN TARGET GIZI HARIAN ANGGOTA KELUARGA
+ * ============================================================================
+ * Metode : Persamaan Mifflin-St Jeor (BMR) × Faktor Aktivitas (TDEE).
+ *          (Catatan: dokumen SRS menyebut Harris-Benedict, tetapi rumus yang
+ *          dipakai di kode ini adalah Mifflin-St Jeor.)
+ * Dipakai: saat anggota keluarga ditambah atau diedit (fungsi create/update di bawah).
+ * Hasilnya disimpan di family_members.daily_*_target, lalu dijumlahkan untuk
+ * seluruh keluarga oleh recommendationService sebagai target nutrisi.
+ *
+ * Langkah:
+ *   1. BMR (energi minimum saat istirahat, kkal):
+ *        Pria   : 10×berat(kg) + 6.25×tinggi(cm) − 5×usia + 5
+ *        Wanita : 10×berat(kg) + 6.25×tinggi(cm) − 5×usia − 161
+ *   2. TDEE (kebutuhan kalori harian) = BMR × faktor aktivitas
+ *        SEDENTARY 1.2 | LIGHTLY 1.375 | MODERATELY 1.55 | VERY 1.725 | EXTRA 1.9
+ *   3. Makronutrien:
+ *        Protein = 0.8 g × berat badan
+ *        Lemak   = 25% kalori ÷ 9 kkal/g
+ *        Karbo   = 55% kalori ÷ 4 kkal/g
+ *
+ * Contoh: pria 28 th, 70 kg, 172 cm, MODERATELY_ACTIVE
+ *   BMR  = 700 + 1075 − 140 + 5 = 1640 kkal
+ *   TDEE = 1640 × 1.55 ≈ 2542 kkal/hari
+ * ============================================================================
+ */
 // Helper: calculate BMR + TDEE using Mifflin-St Jeor
 function calculateDailyNeeds(member) {
     const { age, gender, weight, height, activity_level } = member;
     let bmr;
+    // [LANGKAH 1] BMR menurut jenis kelamin
     if (gender === 'MALE') {
         bmr = 10 * weight + 6.25 * height - 5 * age + 5;
     } else {
@@ -16,7 +44,9 @@ function calculateDailyNeeds(member) {
         VERY_ACTIVE: 1.725,
         EXTRA_ACTIVE: 1.9
     };
+    // [LANGKAH 2] TDEE = BMR × faktor aktivitas (default MODERATELY = 1.55)
     const calories = bmr * (activityFactors[activity_level] || 1.55);
+    // [LANGKAH 3] Pembagian makronutrien
     const protein = weight * 0.8; // g
     const fat = (calories * 0.25) / 9; // g
     const carbs = (calories * 0.55) / 4; // g

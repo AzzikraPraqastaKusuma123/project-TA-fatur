@@ -1,4 +1,27 @@
 /**
+ * ============================================================================
+ * [ALGORITMA] TAHAP 1 — RULE-BASED FILTERING (Penyaringan Berbasis Aturan)
+ * ============================================================================
+ * Metode : Rule-Based Filtering, yaitu aturan IF–THEN yang dijalankan berurutan
+ *          seperti saringan bertingkat (pipeline).
+ * Dipanggil dari: services/recommendationService.js -> runFilteringPipeline()
+ *
+ * Tujuan:
+ *   Membuang resep yang PASTI tidak boleh atau tidak bisa dipilih SEBELUM masuk
+ *   ke MILP. Ini disebut "hard constraint". Dengan begitu model MILP menjadi
+ *   lebih kecil (variabel lebih sedikit), sehingga solver lebih cepat dan hasilnya
+ *   dijamin aman untuk user.
+ *
+ * Urutan aturan:
+ *   1. Peralatan  : IF resep butuh alat yang tidak dimiliki user  THEN buang
+ *   2. Pantangan  : IF resep mengandung bahan berstatus AVOID     THEN buang
+ *   3. Validitas  : IF resep tanpa bahan / harga kosong / biaya 0 THEN buang
+ *   4. Jenis makan: IF meal_type resep tidak diminta (dan bukan ANY) THEN buang
+ *
+ * Setiap tahap mencatat jumlah resep yang lolos dan alasan penolakan ke
+ * filterLog, sehingga user bisa melihat mengapa sebuah resep tidak direkomendasikan.
+ * ============================================================================
+ *
  * RULE-BASED FILTERING ENGINE
  * Filters candidate recipes before MILP optimization.
  * 
@@ -9,6 +32,8 @@
  * 4. Meal type filter
  */
 
+// [ATURAN 1] Lolos hanya jika SEMUA alat yang dibutuhkan resep
+// (tabel recipe_equipment) ada di daftar alat milik user (tabel user_equipment).
 function filterByEquipment(recipes, userEquipmentIds) {
     const filtered = [];
     const rejected = [];
@@ -25,6 +50,8 @@ function filterByEquipment(recipes, userEquipmentIds) {
     return { filtered, rejected };
 }
 
+// [ATURAN 2] Buang resep yang memakai minimal SATU bahan pantangan
+// (user_preferences dengan preference_type = 'AVOID'), misalnya karena alergi.
 function filterByForbiddenIngredients(recipes, forbiddenIngredientIds) {
     if (!forbiddenIngredientIds.length) return { filtered: recipes, rejected: [] };
     const filtered = [];
@@ -42,6 +69,10 @@ function filterByForbiddenIngredients(recipes, forbiddenIngredientIds) {
     return { filtered, rejected };
 }
 
+// [ATURAN 3] Pastikan data resep lengkap agar bisa dihitung oleh MILP:
+//   - punya minimal 1 bahan,
+//   - semua bahan punya harga,
+//   - total biaya > 0 (kalau 0, batasan anggaran menjadi tidak bermakna).
 function filterByDataValidity(recipes) {
     const filtered = [];
     const rejected = [];
@@ -72,6 +103,8 @@ function filterByDataValidity(recipes) {
 }
 
 
+// [ATURAN 4] Simpan resep yang jenis makannya ada di slot yang diminta
+// (mis. BREAKFAST/LUNCH/DINNER) atau bertipe 'ANY' (cocok untuk slot mana saja).
 function filterByMealType(recipes, allowedMealTypes) {
     if (!allowedMealTypes || allowedMealTypes.length === 0) return { filtered: recipes, rejected: [] };
     const filtered = [];
@@ -87,6 +120,10 @@ function filterByMealType(recipes, allowedMealTypes) {
 }
 
 /**
+ * [FUNGSI UTAMA] Jalankan aturan 1→2→3→4 secara berurutan. Output setiap
+ * aturan menjadi input aturan berikutnya. Hasil akhirnya adalah daftar
+ * "kandidat" yang dikirim ke MILP.
+ *
  * Main filtering pipeline
  * @param {Array} allRecipes 
  * @param {Object} context - { userEquipmentIds, forbiddenIngredientIds, mealTypes }

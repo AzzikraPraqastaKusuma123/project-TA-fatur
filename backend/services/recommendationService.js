@@ -1,4 +1,28 @@
 /**
+ * ============================================================================
+ * [ORKESTRATOR ALGORITMA] SISTEM REKOMENDASI MENU (fitur "Rancang Menu")
+ * ============================================================================
+ * Endpoint : POST /api/recommendations/generate
+ *            (routes/recommendations.js -> controllers/recommendationController.js)
+ * Halaman  : frontend/src/pages/Recommendation.jsx
+ *
+ * Metode yang digunakan adalah metode HYBRID 3 tahap:
+ *
+ *   [Data user dari DB] ─► TAHAP 1: Rule-Based Filtering  (optimization/filteringEngine.js)
+ *                           │  membuang resep yang melanggar hard constraint
+ *                           ▼
+ *                         TAHAP 2: Optimasi MILP          (optimization/milpSolver.js)
+ *                           │  memilih kombinasi resep termurah dan paling disukai
+ *                           │  yang memenuhi semua batasan
+ *                           ▼
+ *                         TAHAP 3: Validasi               (optimization/validationEngine.js)
+ *                           │  cek ulang anggaran, nutrisi, pantangan, variasi, kelengkapan
+ *                           ▼
+ *                         Hasil: jadwal + nutrisi + biaya + daftar belanja + penjelasan
+ *
+ * Setiap eksekusi dicatat di tabel optimization_runs (status dan waktu proses).
+ * ============================================================================
+ *
  * RECOMMENDATION SERVICE
  * Orchestrates the full recommendation pipeline:
  * 1. Load user data
@@ -13,6 +37,12 @@ const { runFilteringPipeline } = require('../optimization/filteringEngine');
 const { runMILPOptimization } = require('../optimization/milpSolver');
 const { validateResult } = require('../optimization/validationEngine');
 
+// [INPUT ALGORITMA] Ambil data user yang menjadi parameter algoritma:
+//   userEquipmentIds       -> dipakai Aturan 1 (filter peralatan)
+//   forbiddenIngredientIds -> dipakai Aturan 2 (pantangan / AVOID)
+//   favoriteIngredientIds  -> dipakai fungsi tujuan MILP (bonus preferensi)
+//   stockMap               -> dipakai untuk daftar belanja (kebutuhan − stok)
+//   nutritionTarget        -> jumlah target harian semua anggota keluarga (dipakai validasi)
 async function loadUserContext(userId) {
     const [equipment] = await db.query(`SELECT equipment_id FROM user_equipment WHERE user_id=?`, [userId]);
     const [preferences] = await db.query(`SELECT ingredient_id, preference_type FROM user_preferences WHERE user_id=?`, [userId]);
@@ -38,6 +68,8 @@ async function loadUserContext(userId) {
     return { userEquipmentIds, forbiddenIngredientIds, favoriteIngredientIds, stockMap, nutritionTarget };
 }
 
+// Ambil semua resep beserta bahan (lengkap dengan harga dan nutrisi) dan peralatannya.
+// Data ini adalah "ruang pencarian" awal sebelum disaring.
 async function loadAllRecipes() {
     const [recipes] = await db.query('SELECT * FROM recipes');
     const result = [];
@@ -59,6 +91,10 @@ async function loadAllRecipes() {
     return result;
 }
 
+// [FUNGSI UTAMA REKOMENDASI]
+// Parameter dari frontend: days (jumlah hari), slots (mis. BREAKFAST/LUNCH/DINNER),
+// budget (Rp), maxRepeat (batas ulangan resep, default 3), weights (bobot fungsi tujuan).
+// Waktu tiap tahap diukur (timeline) untuk ditampilkan sebagai data performa.
 async function generateRecommendation(userId, params) {
     const { days, slots, budget, maxRepeat = 3, nutritionTolerance = 0.20, weights } = params;
     const timeline = { start: Date.now() };
@@ -72,6 +108,7 @@ async function generateRecommendation(userId, params) {
     timeline.recipesLoaded = Date.now();
 
     // Step 3: Filtering
+    // ► TAHAP 1 — Rule-Based Filtering (lihat optimization/filteringEngine.js)
     const mealTypes = slots; // e.g. ['BREAKFAST','LUNCH','DINNER']
     const filterResult = runFilteringPipeline(allRecipes, {
         userEquipmentIds: context.userEquipmentIds,
@@ -83,6 +120,8 @@ async function generateRecommendation(userId, params) {
 
     const candidates = filterResult.candidates;
 
+    // Jika kandidat lebih sedikit dari jumlah slot, MILP pasti tidak punya
+    // solusi. Proses dihentikan lebih awal dengan status INFEASIBLE plus saran perbaikan.
     if (candidates.length < slots.length) {
         await logOptimizationRun(userId, { budget, days, candidateCount: candidates.length, status: 'INFEASIBLE', processingTime: Date.now() - timeline.start });
         return {
@@ -103,6 +142,7 @@ async function generateRecommendation(userId, params) {
     const stockMap = context.stockMap;
 
     // Step 5: MILP Optimization
+    // ► TAHAP 2 — Optimasi MILP (lihat optimization/milpSolver.js)
     const planConfig = {
         days,
         slots,
@@ -137,6 +177,7 @@ async function generateRecommendation(userId, params) {
     }
 
     // Step 6: Validate
+    // ► TAHAP 3 — Validasi hasil (lihat optimization/validationEngine.js)
     const candidateMap = {};
     for (const c of candidates) candidateMap[c.id] = c;
 
@@ -190,6 +231,8 @@ async function generateRecommendation(userId, params) {
     };
 }
 
+// Membuat kalimat penjelasan (explainability) yang ditampilkan ke user:
+// berapa resep diproses, berapa yang disaring, serta biaya dan nutrisi hasil akhir.
 function generateExplanation(result, context, candidateCount, filterLog) {
     const rejected = filterLog.reduce((acc, log) => {
         if (log.rejected) acc += log.rejected.length;

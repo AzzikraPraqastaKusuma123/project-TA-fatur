@@ -15,6 +15,15 @@ const { parse } = require('csv-parse/sync');
 const fs      = require('fs');
 
 // ── Fuzzy match sederhana (Jaccard similarity pada kata-kata) ──
+// [METODE] Jaccard Similarity untuk mencocokkan nama bahan dari dataset luar
+// dengan nama bahan di tabel ingredients.
+//   J(A,B) = |A ∩ B| / |A ∪ B|   (A, B = himpunan kata dari kedua nama)
+//   Contoh: "daging sapi" vs "daging sapi has dalam"
+//           irisan = {daging, sapi} = 2, gabungan = 4 kata -> J = 0.5
+// Ambang keputusan (lihat findOrCreateIngredient):
+//   J ≥ 0.9       -> otomatis APPROVED
+//   0.7 ≤ J < 0.9 -> PENDING, menunggu review admin di Data Center
+//   J < 0.7       -> UNMATCHED, perlu dipetakan manual
 function jaccardSimilarity(a, b) {
     const setA = new Set(a.toLowerCase().split(/\s+/));
     const setB = new Set(b.toLowerCase().split(/\s+/));
@@ -70,6 +79,8 @@ function validateRecipeRow(row, rowNum) {
 }
 
 // ── Find or create ingredient master ────────────────────────
+// Pencocokan bahan bertingkat: exact match -> alias -> mapping yang sudah
+// disetujui admin -> fuzzy match (Jaccard). Tingkat pertama yang cocok dipakai.
 async function findOrCreateIngredient(name, unit, sourceId, jobId, rowNum) {
     if (!name) return null;
     const normalized = normalizeText(name);

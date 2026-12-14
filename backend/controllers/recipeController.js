@@ -47,6 +47,10 @@ async function recalculateNutrition(conn, recipeId, servings) {
         FROM recipe_ingredients ri
         JOIN ingredient_nutrition inn ON ri.ingredient_id = inn.ingredient_id
         WHERE ri.recipe_id = ?`, [recipeId]);
+    // [METODE] Perhitungan nutrisi resep per porsi
+    //   Nutrisi_resep = Σ (nutrisi bahan per 1 satuan × jumlah bahan) ÷ jumlah porsi
+    //   Contoh: Beras 3.6 kkal/g × 400 g = 1440 kkal; dibagi 4 porsi = 360 kkal/porsi.
+    // Hasilnya disimpan di recipes.total_* dan dipakai MILP, validasi, dan halaman Nutrisi.
     let cal = 0, pro = 0, fat = 0, carb = 0;
     for (const ing of ings) {
         cal += (ing.calories || 0) * ing.quantity;

@@ -1,4 +1,29 @@
 /**
+ * ============================================================================
+ * [ALGORITMA UTAMA] TAHAP 2 — OPTIMASI MENU DENGAN MILP
+ * ============================================================================
+ * Metode : Mixed Integer Linear Programming (MILP), lebih tepatnya
+ *          Binary Integer Programming karena semua variabel bernilai 0 atau 1.
+ * Library: javascript-lp-solver (Simplex + Branch and Bound untuk bilangan bulat).
+ * Dipanggil dari: services/recommendationService.js -> runMILPOptimization()
+ *
+ * Ide dasarnya:
+ *   Menyusun jadwal makan = memilih 1 resep untuk setiap (hari, slot makan).
+ *   Setiap kemungkinan "resep r di hari d slot s" dijadikan satu variabel
+ *   keputusan x_r_d_s. Solver lalu mencari kombinasi 0/1 yang memenuhi semua
+ *   batasan (constraint) dan membuat nilai fungsi tujuan paling kecil.
+ *
+ * Contoh ukuran model: 20 resep × 7 hari × 3 slot = 420 variabel biner.
+ *
+ * Alur di file ini:
+ *   buildAndSolve()            -> bangun model matematis lalu panggil solver
+ *   extractMealPlan()          -> ubah hasil x_r_d_s = 1 menjadi jadwal per hari
+ *   calculateNutritionTotals() -> jumlahkan nutrisi seluruh jadwal
+ *   calculateTotalCost()       -> jumlahkan biaya seluruh jadwal
+ *   generateShoppingList()     -> daftar belanja = kebutuhan bahan − stok dapur
+ *   runMILPOptimization()      -> fungsi utama yang menjalankan semua langkah di atas
+ * ============================================================================
+ *
  * MILP OPTIMIZATION ENGINE
  *
  * Implements Mixed Integer Linear Programming using 'javascript-lp-solver'.
@@ -46,6 +71,10 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // ── Pre-calculate per-recipe cost and preference score ──────────────────
+    // [LANGKAH 1] Hitung parameter (koefisien) tiap resep sebelum model dibangun:
+    //   cost_r       = Σ (harga bahan per satuan × jumlah bahan di resep)
+    //   preference_r = 1 jika resep memakai minimal satu bahan FAVORIT user, selain itu 0
+    // Nilai nutrisi diambil dari kolom total_* tabel recipes (nilai per porsi).
     const recipeData = candidates.map(r => {
         let cost = 0;
         for (const ing of (r.ingredients || [])) {
@@ -68,9 +97,16 @@ function buildAndSolve(candidates, planConfig) {
     });
 
     // Normalize cost to [0,1] so the objective weights are meaningful
+    // [NORMALISASI] Biaya dibagi biaya resep termahal sehingga nilainya 0..1.
+    // Tujuannya agar biaya (rupiah) dan preferensi (0/1) bisa dijumlahkan
+    // dengan bobot yang adil di fungsi tujuan.
     const maxCost = Math.max(...recipeData.map(r => r.cost), 1);
 
     // ── Build variable names: x_r_d_s ───────────────────────────────────────
+    // [LANGKAH 2] Buat VARIABEL KEPUTUSAN x_r_d_s ∈ {0,1}
+    //   r = indeks resep kandidat, d = indeks hari, s = indeks slot makan.
+    //   ints[varName] = 1 artinya variabel wajib bilangan bulat; karena
+    //   dibatasi oleh constraint slot (= 1), nilainya pasti 0 atau 1 (biner).
     const varNames   = [];
     const ints       = {};
     const vars       = {};
@@ -89,6 +125,13 @@ function buildAndSolve(candidates, planConfig) {
 
     // ── Objective coefficients ───────────────────────────────────────────────
     // Minimize: w_cost*(normalised_cost) - w_pref*(preferenceScore)
+    // [LANGKAH 3] FUNGSI TUJUAN (diminimalkan):
+    //   Z = Σ_r Σ_d Σ_s  x_r_d_s × ( w_cost × cost_r / maxCost − w_pref × preference_r )
+    //   - Suku biaya (+) : resep murah membuat Z kecil -> lebih dipilih.
+    //   - Suku preferensi (−): resep berbahan favorit mengurangi Z -> lebih dipilih.
+    //   Bobot default: w_cost = 0.4, w_pref = 0.1 (diatur di recommendationService).
+    //   Catatan: bobot 'nutrition' dan 'repetition' ikut dikirim tetapi TIDAK
+    //   dipakai di fungsi tujuan; pengulangan dibatasi lewat constraint no. 3.
     const objective = {};
     for (const { varName, r } of varNames) {
         const rd = recipeData[r];
@@ -98,8 +141,11 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // ── CONSTRAINTS ─────────────────────────────────────────────────────────
+    // [LANGKAH 4] BATASAN (CONSTRAINT) MODEL
 
     // 1. Exactly 1 recipe per day per slot
+    // [C1] Untuk setiap hari d dan slot s:  Σ_r x_r_d_s = 1
+    //      -> setiap slot makan terisi tepat SATU resep (tidak kosong, tidak dobel).
     for (let d = 0; d < numDays; d++) {
         for (let s = 0; s < numSlots; s++) {
             const cName = `slot_d${d}_s${s}`;
@@ -111,6 +157,8 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // 2. Budget: total cost ≤ budget
+    // [C2] Σ_r Σ_d Σ_s  cost_r × x_r_d_s ≤ budget
+    //      -> total biaya seluruh jadwal tidak boleh melebihi anggaran user.
     const budgetCName = 'budget_total';
     constraints[budgetCName] = { max: budget };
     for (const { varName, r } of varNames) {
@@ -118,6 +166,8 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // 3. Repetition: each recipe appears at most maxRepeat times
+    // [C3] Untuk setiap resep r:  Σ_d Σ_s x_r_d_s ≤ maxRepeat (default 3)
+    //      -> menjaga variasi menu agar satu resep tidak muncul terus-menerus.
     for (let r = 0; r < candidates.length; r++) {
         const cName = `repeat_r${r}`;
         constraints[cName] = { max: maxRepeat };
@@ -129,6 +179,9 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // 4. Meal-type: force incompatible slot assignments to 0
+    // [C4] Jika jenis makan resep (mis. BREAKFAST) tidak sama dengan slot
+    //      (mis. DINNER), maka x_r_d_s ≤ 0, artinya resep itu dilarang di slot tersebut.
+    //      Resep bertipe 'ANY' boleh ditempatkan di slot mana saja.
     const slotTypeMap = {};
     slots.forEach((slot, idx) => { slotTypeMap[idx] = slot; });
 
@@ -148,6 +201,11 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // ── Build model ──────────────────────────────────────────────────────────
+    // [LANGKAH 5] Susun model dalam format javascript-lp-solver:
+    //   optimize/opType -> minimalkan atribut 'objective'
+    //   constraints     -> daftar batasan C1–C4 di atas
+    //   variables       -> tiap x_r_d_s beserta koefisiennya di setiap constraint
+    //   ints            -> penanda variabel bilangan bulat (bagian "Integer" dari MILP)
     const model = {
         optimize:    'objective',
         opType:      'min',
@@ -164,6 +222,10 @@ function buildAndSolve(candidates, planConfig) {
     }
 
     // ── Solve ────────────────────────────────────────────────────────────────
+    // [LANGKAH 6] Jalankan solver. Prosesnya: relaksasi LP diselesaikan dengan
+    // metode Simplex, lalu Branch and Bound memaksa variabel menjadi bilangan bulat.
+    // result.feasible = false berarti tidak ada kombinasi yang memenuhi semua
+    // batasan (misalnya anggaran terlalu kecil) -> status INFEASIBLE.
     try {
         const result = solver.Solve(model);
         return {
@@ -179,6 +241,10 @@ function buildAndSolve(candidates, planConfig) {
 
 /**
  * Extract the structured meal plan from solver result.
+ *
+ * [LANGKAH 7] Membaca hasil solver: setiap variabel x_r_d_s yang bernilai 1
+ * diterjemahkan menjadi "hari ke-(d+1), slot s = resep r".
+ * Hasilnya array: [{ day: 1, meals: { BREAKFAST: {...}, LUNCH: {...}, ... } }, ...]
  */
 function extractMealPlan(solverResult, candidates, days, slots) {
     const { result, recipeData, varNames } = solverResult;
@@ -243,6 +309,11 @@ function calculateTotalCost(mealPlan, slots) {
 }
 
 /**
+ * [LANGKAH 8] DAFTAR BELANJA OTOMATIS
+ * Rumus per bahan:  beli = max(0, total_kebutuhan − stok_dapur)
+ *                   estimasi_biaya = beli × harga_per_satuan
+ * Bahan yang stoknya sudah cukup (beli = 0) tidak dimasukkan ke daftar.
+ *
  * Generate a shopping list by comparing total ingredient requirements
  * against current inventory stock.
  *
@@ -305,6 +376,9 @@ function generateShoppingList(mealPlan, candidateMap, slots, stockMap) {
 }
 
 /**
+ * [FUNGSI UTAMA FILE INI] Menjalankan langkah 1–8 secara berurutan dan
+ * mengembalikan: status, jadwal menu, total nutrisi, total biaya, daftar belanja.
+ *
  * Main entry point — run the full MILP optimization pipeline.
  *
  * @param {Array}  candidates  - Pre-filtered recipe candidates
